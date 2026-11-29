@@ -51,6 +51,7 @@ section p{margin:0}
 .ct span{display:inline-flex;align-items:center;padding:0 4mm;border-left:1px solid #9a9ea5;line-height:1.2}
 .ct span:first-child{padding-left:0;border-left:0}
 .ct a,.ci a{color:inherit;text-decoration:none}
+.ct b{font-weight:700;margin-right:1.2mm;color:#1c1f24}
 .ci{margin-top:4mm;display:flex;flex-direction:column;gap:1.2mm}
 .ci div{display:flex;align-items:center}
 .ic{width:1.05em;height:1.05em;flex:none;margin-right:1.6mm;fill:none;stroke:var(--ac);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -69,7 +70,7 @@ section>h3{margin:0 0 3.5mm;font-weight:500;font-size:calc(var(--fs)*1.55);line-
 .sg{margin-bottom:4mm;break-inside:avoid}
 .sg b{display:block;text-transform:uppercase;letter-spacing:.3px;margin-bottom:1.5mm;color:#1c1f24}
 .sg ul{list-style:none;margin:0;padding:0}
-.sg li{margin-bottom:1mm;color:#4a4e55}
+.sv{color:#4a4e55}
 
 /* Template 2: Mirror (sidebar left, centered header) */
 .t2 .hd{flex-direction:column-reverse;text-align:center;gap:4mm}
@@ -93,13 +94,13 @@ section>h3{margin:0 0 3.5mm;font-weight:500;font-size:calc(var(--fs)*1.55);line-
 @media(max-width:900px){.app{flex-direction:column}.ed{width:100%;height:auto;position:static}.view{padding:8px}.resume{zoom:.45}}
 @media print{
  @page{size:A4;margin:0}
- body{background:#fff}.ed,.fab,#crop{display:none!important}
+ body{background:#fff}.ed,.fab,#crop,#lock{display:none!important}
  .app{display:block}.view{padding:0;display:block}
  .resume{box-shadow:none;width:210mm;min-height:297mm;zoom:1!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 
 /* Crop box */
-#crop{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:50}
+#crop,#lock{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:50}
 .cbox{background:#fff;color:#1d2433;padding:16px;border-radius:10px;width:332px}
 .cbox p{margin:0 0 10px;font-size:13px;color:#5f6b7e}
 #cs{display:block;border-radius:6px;cursor:grab;touch-action:none;background:#222}
@@ -114,6 +115,13 @@ section>h3{margin:0 0 3.5mm;font-weight:500;font-size:calc(var(--fs)*1.55);line-
 <button class="fab hide" id="fab" onclick="window.print()">Download PDF</button>
 <input type="file" id="imp" accept=".json" class="hide">
 <input type="file" id="pic" accept="image/*" class="hide">
+
+<div id="lock" class="hide"><div class="cbox">
+ <p>This panel is locked. Enter the password to edit.</p>
+ <input type="password" id="lp" style="width:100%;padding:8px 10px;border:1px solid #d8dee6;border-radius:6px;font-size:14px">
+ <p id="lm" style="color:#c0392b;margin:8px 0 0"></p>
+ <div class="bar" style="justify-content:flex-end"><button class="ghost" id="lc">View resume only</button><button id="lu">Unlock</button></div>
+</div></div>
 
 <div id="crop" class="hide"><div class="cbox">
  <p>Drag the photo to move it. Use the slider to zoom.</p>
@@ -182,7 +190,7 @@ function migrate(d){
  d.shape=d.shape||"square";
  if(!COLORS.includes(d.accent))d.accent=COLORS[0];
  if(!TPL[d.template])d.template="t1";
- d.fontH=d.fontH||DEF.fontH;d.fontB=d.fontB||DEF.fontB;d.size=Math.max(12,+d.size||13);d.photoSize=Math.min(60,Math.max(28,+d.photoSize||38));
+ d.fontH=d.fontH||DEF.fontH;d.fontB=d.fontB||DEF.fontB;d.size=Math.max(12,+d.size||13);d.linkMode=d.linkMode==="label"?"label":"both";d.photoSize=Math.min(60,Math.max(28,+d.photoSize||38));
  return d;
 }
 function field(path,label,val,t){
@@ -197,6 +205,26 @@ function layoutHTML(){
  <label>Accent color</label><div class="seg">${COLORS.map(c=>`<button class="sw${S.accent===c?" on":""}" style="background:${c}" onclick="setK('accent','${c}')" aria-label="${c}"></button>`).join("")}</div>
  <label>Section order</label>${orderList().map((k,i)=>`<div class="ord"><span>${SECS[k]}</span><span><button class="ghost" onclick="mv(${i},-1)">Up</button> <button class="ghost" onclick="mv(${i},1)">Down</button></span></div>`).join("")}
  ${S.template==="t3"?"":'<div class="note">In this template Summary stays on top. Other sections move within their column.</div>'}`;
+}
+async function sha(p){
+ const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("resume-lock:"+p));
+ return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
+}
+function askPass(h){return new Promise(res=>{
+ const box=$("lock");box.classList.remove("hide");$("lp").focus();
+ const go=async()=>{let ok=false;try{ok=(await sha($("lp").value))===h}catch(e){}
+  if(ok){box.classList.add("hide");res(true)}else $("lm").textContent="Wrong password."};
+ $("lu").onclick=go;$("lp").onkeydown=e=>{if(e.key==="Enter")go()};
+ $("lc").onclick=()=>{box.classList.add("hide");res(false)};
+})}
+async function setLock(){
+ const v=$("lk").value;if(v.length<4){alert("Use at least 4 characters.");return}
+ S.lock=await sha(v);persist();alert("Password set. Now click Save data.json and upload it to GitHub to lock the live panel.");renderEd();
+}
+function clearLock(){S.lock="";persist();alert("Password removed. Save data.json and upload it to GitHub to unlock the live panel.");renderEd()}
+function lockHTML(){
+ return `<h2>Panel password</h2><div class="note">${S.lock?"A password is set.":"No password is set."} It locks this panel on your live GitHub site. On your own computer the panel never asks for it.</div>
+ <input type="password" id="lk" placeholder="New password (4+ characters)"><div class="bar"><button class="ghost" onclick="setLock()">Set password</button>${S.lock?'<button class="ghost" onclick="clearLock()">Remove</button>':""}</div>`;
 }
 function typeHTML(){
  return `<h2>Fonts and size</h2>
@@ -214,14 +242,14 @@ function renderEd(){
  <button class="ghost" onclick="saveJSON()">Save data.json</button>
  <button class="ghost" onclick="$('imp').click()">Load json</button>
  <button class="ghost" onclick="resetAll()">Reset</button></div>
- ${layoutHTML()}${typeHTML()}
+ ${lockHTML()}${layoutHTML()}${typeHTML()}
  <h2>Photo</h2>${S.photo?`<img class="prev" src="${S.photo}">`:''}<div class="bar"><button class="ghost" onclick="$('pic').click()">Choose photo</button>${S.photo?`<button class="ghost" onclick="rmPhoto()">Remove</button>`:''}</div>
  <label>Photo size: <b id="psv">${S.photoSize}</b> mm</label><input type="range" min="28" max="60" step="1" value="${S.photoSize}" oninput="setPh(this.value)">
  <h2>Basic info</h2>`;
  [["name","Full name"],["title","Job title"],["email","Email"],["phone","Phone"],["location","Location"]].forEach(([k,l])=>h+=field(k,l,S[k]));
  h+=field("summary","Summary",S.summary,1);
  for(const k in LISTS){
-  h+=`<h2>${LISTS[k].title}</h2>`;
+  h+=`<h2>${LISTS[k].title}</h2>`+(k==="links"?`<div class="seg"><button class="ghost${S.linkMode!=="label"?" on":""}" onclick="setK('linkMode','both')">Label + link</button><button class="ghost${S.linkMode==="label"?" on":""}" onclick="setK('linkMode','label')">Label only</button></div>`:"");
   (S[k]||[]).forEach((it,i)=>{
    h+=`<div class="item">`+LISTS[k].f.map(([f,l,t])=>field(`${k}.${i}.${f}`,l,it[f],t)).join("")+`<button class="del" onclick="del('${k}',${i})">Remove</button></div>`;
   });
@@ -242,11 +270,12 @@ function renderCV(){
  const d=S;document.title=(d.name||"Resume")+" - Resume";
  const cv=$("cv");cv.className="resume "+d.template;cv.style.setProperty("--ac",d.accent);cv.style.setProperty("--fs",d.size+"px");cv.style.setProperty("--ph",d.photoSize+"mm");cv.style.setProperty("--fh",`"${d.fontH}"`);cv.style.setProperty("--fb",`"${d.fontB}"`);loadFont(d.fontH);loadFont(d.fontB);
   const info=[d.phone&&`<div>${ico("phone")}${esc(d.phone)}</div>`,d.email&&`<div>${ico("mail")}<a href="mailto:${esc(d.email)}">${esc(d.email)}</a></div>`,d.location&&`<div>${ico("pin")}${esc(d.location)}</div>`].filter(Boolean).join("");
- const ct=(d.links||[]).map(l=>l.url?`<span><a href="${esc(href(l.url))}">${esc(l.label||String(l.url).replace(/^https?:\/\//,""))}</a></span>`:"").filter(Boolean).join("");
+ const lk=l=>String(l.url).replace(/^https?:\/\//,"");
+ const ct=(d.links||[]).map(l=>l.url?(d.linkMode==="label"?`<span><a href="${esc(href(l.url))}">${esc(l.label||lk(l))}</a></span>`:`<span>${l.label?`<b>${esc(l.label)}:</b>`:""}<a href="${esc(href(l.url))}">${esc(lk(l))}</a></span>`):"").filter(Boolean).join("");
  const L=k=>d[k]||[];
  const B={
   about:()=>d.summary?`<p>${br(d.summary)}</p>`:"",
-  skills:()=>L("skills").map(k=>`<div class="sg"><b>${esc(k.title)}</b><ul>${String(k.details||"").split(",").map(x=>x.trim()).filter(Boolean).map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`).join(""),
+  skills:()=>L("skills").map(k=>`<div class="sg"><b>${esc(k.title)}</b><div class="sv">${esc(String(k.details||"").split(",").map(x=>x.trim()).filter(Boolean).join(", "))}</div></div>`).join(""),
   exp:()=>L("exp").map(e=>`<div class="en"><div class="et">${esc(e.role)}</div><div class="em">${esc(e.company)}${e.period?` &nbsp;|&nbsp; ${esc(e.period)}`:""}</div>${fmt(e.desc)}</div>`).join(""),
   proj:()=>L("proj").map(p=>`<div class="en"><div class="et">${esc(p.name)}</div><div class="em">${esc(p.link)}</div>${fmt(p.desc)}</div>`).join(""),
   edu:()=>L("edu").map(e=>`<div class="en"><div class="et">${esc(e.degree)}</div><div class="em">${esc(e.school)}</div><div class="em">${esc(e.period)}</div></div>`).join("")
@@ -326,11 +355,14 @@ function cropApply(){
 
 (async function init(){
  const local=location.protocol==="file:"||["localhost","127.0.0.1"].includes(location.hostname);
- const edit=location.hash==="#edit"||(local&&location.hash!=="#view");
+ let edit=location.hash==="#edit"||(local&&location.hash!=="#view");
  let saved=null,remote=null;
  try{saved=JSON.parse(localStorage.getItem(KEY))}catch(e){}
  try{const r=await fetch("data.json",{cache:"no-store"});if(r.ok)remote=await r.json()}catch(e){}
+ const lockHash=(remote&&remote.lock)||(saved&&saved.lock)||"";
+ if(edit&&lockHash&&!local)edit=await askPass(lockHash);
  S=migrate(edit?(saved||remote||SAMPLE):(remote||saved||SAMPLE));
+ if(S.lock===undefined&&lockHash)S.lock=lockHash;
  if(edit){$("ed").classList.remove("hide");renderEd()}else $("fab").classList.remove("hide");
  renderCV();
 })();
